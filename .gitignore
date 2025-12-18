@@ -2,3 +2,8 @@
 /__pycache__
 /log
 /build
+/install
+/src/**/build
+/src/**/install
+*.pyc
+*.pyo

@@ -1,42 +1,21 @@
-# go2_commander/http_api.py
-
 from fastapi import FastAPI
-from pydantic import BaseModel
 
-
-class CheckpointRequest(BaseModel):
+class AddCheckpointRequest(BaseModel):
     name: str
-
-
-class HoldRequest(BaseModel):
-    enabled: bool
-
-
-class MapRequest(BaseModel):
-    name: str
-
+    position_x: float
+    position_y: float
+    position_z: float = 0.0
+    orientation_x: float = 0.0
+    orientation_y: float = 0.0
+    orientation_z: float = 0.0
+    orientation_w: float
 
 def create_app(core):
     app = FastAPI(title="Go2 Commander HTTP API")
 
-    @app.post("/start_checkpoint")
-    def start_checkpoint(req: CheckpointRequest):
-        ok, msg = core.start_checkpoint(req.name)
-        return {"success": ok, "message": msg}
-
     @app.post("/start_next")
     def start_next():
         ok, msg = core.start_next()
-        return {"success": ok, "message": msg}
-
-    @app.post("/pause")
-    def pause():
-        ok, msg = core.pause()
-        return {"success": ok, "message": msg}
-
-    @app.post("/resume")
-    def resume():
-        ok, msg = core.resume()
         return {"success": ok, "message": msg}
 
     @app.post("/cancel")
@@ -44,20 +23,16 @@ def create_app(core):
         ok, msg = core.cancel()
         return {"success": ok, "message": msg}
 
-    @app.post("/set_hold")
-    def set_hold(req: HoldRequest):
-        ok, msg = core.set_hold(req.enabled)
-        return {"success": ok, "message": msg}
-
     @app.post("/reset")
     def reset_counter():
         ok, msg = core.reset_counter()
         return {"success": ok, "message": msg}
-
-    # 🔥 NEW: LOAD MAP
-    @app.post("/load_map")
-    def load_map(req: MapRequest):
-        ok, msg = core.load_map(req.name)
+    
+    @app.post("/add_checkpoint")
+    def add_checkpoint(req: AddCheckpointRequest):
+        payload = req.dict()
+        name = payload.pop("name")
+        ok, msg = core.add_checkpoint(name, payload)
         return {"success": ok, "message": msg}
 
     @app.get("/status")

@@ -1,0 +1,29 @@
+{
+  "checkpoint1": {
+    "position_x": -3.71024,
+    "position_y": 13.7944,
+    "position_z": 0.0,
+    "orientation_x": 0.0,
+    "orientation_y": -0.946997,
+    "orientation_z": 0.321243,
+    "orientation_w": 0.0
+  },
+  "checkpoint2": {
+    "position_x": -7.25713, 
+    "position_y": 0.682548,
+    "position_z": 0.0,
+    "orientation_x": 0.0,
+    "orientation_y": 0.867467, 
+    "orientation_z": 0.497494,
+    "orientation_w": 0.0
+  },
+  "checkpoint3": {
+    "position_x": 3.09118,
+    "position_y": 7.78282,
+    "position_z": 0.0,
+    "orientation_x": 0.0,
+    "orientation_y": -0.946997,
+    "orientation_z": 0.497494,
+    "orientation_w": 0.0
+  }
+}

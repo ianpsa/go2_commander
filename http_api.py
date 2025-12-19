@@ -78,4 +78,10 @@ def create_app(core):
         """Verifica se está navegando ou tocando áudio"""
         return {"busy": core.is_busy()}
 
+    @app.post("/play_stop")
+    def play_stop():
+        """Toca o áudio de parada/despedida"""
+        success = core.play_stop_audio()
+        return {"success": success, "message": "Áudio de stop reproduzido" if success else "Falha ao reproduzir áudio de stop"}
+
     return app

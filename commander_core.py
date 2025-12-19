@@ -62,7 +62,21 @@ class CommanderCore(Node):
         Retorna True se o áudio foi reproduzido com sucesso.
         """
         endpoint = f"{self.AUDIO_API_HOST}/checkpoint_{checkpoint_number}"
-        
+        return self._call_audio_endpoint(endpoint, f"checkpoint_{checkpoint_number}")
+
+    def _call_stop_audio(self) -> bool:
+        """
+        Chama a API de áudio para tocar o áudio de parada/despedida.
+        Retorna True se o áudio foi reproduzido com sucesso.
+        """
+        endpoint = f"{self.AUDIO_API_HOST}/stop"
+        return self._call_audio_endpoint(endpoint, "stop")
+
+    def _call_audio_endpoint(self, endpoint: str, name: str) -> bool:
+        """
+        Chama um endpoint da API de áudio e espera pela resposta de sucesso.
+        Retorna True se o áudio foi reproduzido com sucesso.
+        """
         try:
             self.get_logger().info(f"Chamando API de áudio: POST {endpoint}")
             
@@ -72,7 +86,7 @@ class CommanderCore(Node):
                 data = response.json()
                 # Verifica se a resposta indica sucesso
                 if data.get("status") == "success" or data.get("success") == True:
-                    self.get_logger().info(f"Áudio do checkpoint_{checkpoint_number} reproduzido com sucesso")
+                    self.get_logger().info(f"Áudio do {name} reproduzido com sucesso")
                     return True
                 else:
                     self.get_logger().warn(f"API de áudio retornou: {data}")
@@ -82,7 +96,7 @@ class CommanderCore(Node):
                 return False
                 
         except requests.exceptions.Timeout:
-            self.get_logger().error(f"Timeout ao chamar API de áudio para checkpoint_{checkpoint_number}")
+            self.get_logger().error(f"Timeout ao chamar API de áudio para {name}")
             return False
         except requests.exceptions.ConnectionError:
             self.get_logger().error(f"Erro de conexão com API de áudio em {self.AUDIO_API_HOST}")
@@ -120,6 +134,35 @@ class CommanderCore(Node):
         
         thread = threading.Thread(target=audio_thread, daemon=True)
         thread.start()
+
+    def _play_stop_audio_async(self):
+        """
+        Inicia a reprodução do áudio de parada/despedida em uma thread separada.
+        """
+        def audio_thread():
+            success = self._call_stop_audio()
+            with self._lock:
+                self._playing_audio = False
+                self._audio_success = success
+                if success:
+                    self._last_message = "Áudio de parada finalizado com sucesso"
+                else:
+                    self._last_message = "Falha ao reproduzir áudio de parada"
+        
+        with self._lock:
+            self._playing_audio = True
+            self._audio_success = False
+        
+        thread = threading.Thread(target=audio_thread, daemon=True)
+        thread.start()
+
+    def play_stop_audio(self):
+        """
+        Toca o áudio de parada/despedida e espera completar.
+        Método bloqueante.
+        """
+        self.get_logger().info("Tocando áudio de parada...")
+        return self._call_stop_audio()
 
     def load_waypoints(self, filename: str):
         names = self.wp.load(filename)
@@ -370,9 +413,9 @@ class CommanderCore(Node):
         """
         Executa todos os checkpoints em sequência:
         1. Navega até o waypoint
-        2. Chama a API de áudio correspondente
-        3. Espera o sucesso
-        4. Repete para o próximo waypoint
+        2. Chama a API de áudio correspondente e ESPERA a resposta de sucesso
+        3. Repete para o próximo waypoint
+        4. Ao final ou ao interromper, toca áudio de stop
         """
         with self._lock:
             if self._navigating or self._playing_audio:
@@ -387,6 +430,7 @@ class CommanderCore(Node):
         def run_sequence():
             waypoint_names = list(self.wp.names)
             total = len(waypoint_names)
+            interrupted = False
             
             for idx, name in enumerate(waypoint_names):
                 self.get_logger().info(f"=== Checkpoint {idx + 1}/{total}: {name} ===")
@@ -396,7 +440,8 @@ class CommanderCore(Node):
                     if self._hold_enabled:
                         self._last_message = "Sequência interrompida por hold"
                         self.get_logger().warn(self._last_message)
-                        return
+                        interrupted = True
+                        break
                 
                 # Inicia navegação
                 ok, msg = self.start_checkpoint(name)
@@ -412,10 +457,14 @@ class CommanderCore(Node):
                         if self._hold_enabled:
                             self._last_message = "Sequência interrompida por hold"
                             self.get_logger().warn(self._last_message)
-                            return
+                            interrupted = True
+                            break
                     time.sleep(0.5)
                 
-                # Espera áudio terminar
+                if interrupted:
+                    break
+                
+                # Espera áudio terminar (a resposta do servidor Rust já é bloqueante)
                 while True:
                     with self._lock:
                         if not self._playing_audio:
@@ -423,8 +472,12 @@ class CommanderCore(Node):
                         if self._hold_enabled:
                             self._last_message = "Sequência interrompida por hold"
                             self.get_logger().warn(self._last_message)
-                            return
+                            interrupted = True
+                            break
                     time.sleep(0.5)
+                
+                if interrupted:
+                    break
                 
                 # Verifica sucesso do áudio
                 with self._lock:
@@ -433,8 +486,17 @@ class CommanderCore(Node):
                     else:
                         self.get_logger().warn(f"Áudio do checkpoint {name} pode ter falhado, continuando...")
             
-            with self._lock:
-                self._last_message = f"Sequência de {total} checkpoints completada!"
+            # Toca áudio de stop ao final (seja interrompido ou completado)
+            self.get_logger().info("=== Tocando áudio de parada/despedida ===")
+            stop_success = self._call_stop_audio()
+            
+            if interrupted:
+                with self._lock:
+                    self._last_message = f"Sequência interrompida. Áudio de stop: {'OK' if stop_success else 'FALHOU'}"
+            else:
+                with self._lock:
+                    self._last_message = f"Sequência de {total} checkpoints completada! Áudio de stop: {'OK' if stop_success else 'FALHOU'}"
+            
             self.get_logger().info(self._last_message)
         
         thread = threading.Thread(target=run_sequence, daemon=True)
